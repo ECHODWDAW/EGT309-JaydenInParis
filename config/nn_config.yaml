@@ -1,0 +1,46 @@
+data:
+  features:
+  - temperature
+  - vibration
+  - humidity
+  - pressure
+  - energy_consumption
+  - temperature_missing
+  - vibration_missing
+  target: maintenance_required
+  test_path: data/processed_test.csv
+  train_path: data/processed_train.csv
+evaluation:
+  threshold: 0.5
+models:
+  mlp:
+    n_iter: 20
+    fixed_params:
+      max_iter: 1000
+      random_state: 42
+      early_stopping: false
+    search_space:
+      hidden_layer_sizes:
+        type: choice
+        values:
+        - - 32
+        - - 64
+          - 32
+        - - 128
+          - 64
+      alpha:
+        type: loguniform
+        low: 0.0001
+        high: 0.01
+      learning_rate_init:
+        type: loguniform
+        low: 0.0001
+        high: 0.01
+output:
+  metrics_file: saved_model/nn_metrics.json
+  model_dir: saved_model
+tuning:
+  cv_splits: 5
+  n_jobs: -1
+  random_state: 42
+  scoring: average_precision

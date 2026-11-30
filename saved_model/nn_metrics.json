@@ -1,0 +1,40 @@
+{
+  "mlp": {
+    "baseline_test": {
+      "pr_auc": 0.6148,
+      "roc_auc": 0.7232,
+      "recall": 0.4067,
+      "precision": 0.9759,
+      "f1": 0.5741,
+      "threshold": 0.5,
+      "confusion_matrix": {
+        "tn": 15979,
+        "fp": 40,
+        "fn": 2362,
+        "tp": 1619
+      }
+    },
+    "tuned_test": {
+      "pr_auc": 0.6137,
+      "roc_auc": 0.7194,
+      "recall": 0.4052,
+      "precision": 0.9835,
+      "f1": 0.5739,
+      "threshold": 0.5,
+      "confusion_matrix": {
+        "tn": 15992,
+        "fp": 27,
+        "fn": 2368,
+        "tp": 1613
+      }
+    },
+    "best_cv_score": 0.6089,
+    "best_params": {
+      "model__alpha": 0.0002310201887845295,
+      "model__hidden_layer_sizes": [
+        32
+      ],
+      "model__learning_rate_init": 0.0017177621112338388
+    }
+  }
+}
