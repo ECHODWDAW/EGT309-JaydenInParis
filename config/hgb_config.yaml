@@ -1,0 +1,57 @@
+data:
+  features:
+  - temperature
+  - vibration
+  - humidity
+  - pressure
+  - energy_consumption
+  - temperature_missing
+  - vibration_missing
+  target: maintenance_required
+  test_path: data/processed_test.csv
+  train_path: data/processed_train.csv
+evaluation:
+  threshold: 0.5
+models:
+  hist_gradient_boosting:
+    n_iter: 30
+    fixed_params:
+      class_weight: balanced
+      early_stopping: false
+      random_state: 42
+    search_space:
+      learning_rate:
+        type: loguniform
+        low: 0.01
+        high: 0.3
+      max_iter:
+        type: int
+        low: 100
+        high: 500
+      max_leaf_nodes:
+        type: int
+        low: 15
+        high: 63
+      max_depth:
+        type: choice
+        values:
+        - null
+        - 3
+        - 5
+        - 8
+      min_samples_leaf:
+        type: int
+        low: 20
+        high: 200
+      l2_regularization:
+        type: loguniform
+        low: 0.0001
+        high: 10
+output:
+  metrics_file: saved_model/hgb_metrics.json
+  model_dir: saved_model
+tuning:
+  cv_splits: 5
+  n_jobs: -1
+  random_state: 42
+  scoring: average_precision
