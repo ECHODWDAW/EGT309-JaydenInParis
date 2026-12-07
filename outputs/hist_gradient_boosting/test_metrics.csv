@@ -1,0 +1,2 @@
+model,accuracy,precision,recall,f1_score,roc_auc,average_precision
+Histogram Gradient Boosting,0.88,0.9776435045317221,0.4064305450891736,0.57416607523066,0.7202420969610017,0.614452152546519
