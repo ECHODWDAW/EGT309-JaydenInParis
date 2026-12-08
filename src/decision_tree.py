@@ -13,6 +13,7 @@ from sklearn.model_selection import (
 from src.preprocessing import DataPreprocessor
 from src.evaluation import ModelEvaluator
 
+
 class DecisionTreeModel:
     """Train, tune and evaluate a Decision Tree classifier."""
 
@@ -20,10 +21,20 @@ class DecisionTreeModel:
         self.processor = DataPreprocessor(config_path)
         self.config = self.processor.config
         self.random_state = self.config["split"]["random_state"]
+        self.model_config = self.config["decision_tree"]
+        self.scoring = {
+            "accuracy": "accuracy",
+            "precision": "precision",
+            "recall": "recall",
+            "f1": "f1",
+            "roc_auc": "roc_auc",
+            "average_precision": "average_precision"
+        }
 
         self.model = None
         self.results = None
         self.best_params = None
+        self.evaluator = ModelEvaluator("Decision Tree")
 
     def load_data(self):
         """Load the shared dataset before fitting preprocessing."""
@@ -49,35 +60,28 @@ class DecisionTreeModel:
     def create_validation_split(self):
         """Create chronological cross-validation folds."""
 
-        return TimeSeriesSplit(n_splits=5)
+        return TimeSeriesSplit(
+            n_splits=self.model_config["cv_splits"]
+        )
 
     def evaluate_baseline(self, X_train, y_train):
         """Evaluate the baseline model using chronological validation."""
 
         self.build_model()
 
-        scoring = {
-            "accuracy": "accuracy",
-            "precision": "precision",
-            "recall": "recall",
-            "f1": "f1",
-            "roc_auc": "roc_auc",
-            "average_precision": "average_precision"
-        }
-
         scores = cross_validate(
             self.model,
             X_train,
             y_train,
             cv=self.create_validation_split(),
-            scoring=scoring,
-            n_jobs=-1,
+            scoring=self.scoring,
+            n_jobs=self.model_config["n_jobs"],
             return_train_score=True
         )
 
         print("\n--- Baseline Decision Tree Results ---")
 
-        for metric in scoring:
+        for metric in self.scoring:
             train_mean = scores[f"train_{metric}"].mean()
             val_mean = scores[f"test_{metric}"].mean()
 
@@ -86,28 +90,22 @@ class DecisionTreeModel:
             print(f"Validation: {val_mean:.4f}")
 
         return scores
-        
+
     def tune_model(self, X_train, y_train):
         """Tune Decision Tree hyperparameters."""
 
         self.build_model()
 
-        param_grid = {
-            "model__max_depth": [3, 5, 10, 15, 20],
-            "model__min_samples_split": [2, 10, 20],
-            "model__min_samples_leaf": [1, 5, 10, 20],
-            "model__class_weight": [None, "balanced"],
-            "model__criterion": ["gini", "entropy"]
-        }
+        param_grid = self.model_config["param_grid"]
 
         search = RandomizedSearchCV(
             estimator=self.model,
             param_distributions=param_grid,
-            n_iter=50,
-            scoring="f1",
+            n_iter=self.model_config["n_iter"],
+            scoring=self.model_config["scoring"],
             cv=self.create_validation_split(),
             random_state=self.random_state,
-            n_jobs=-1,
+            n_jobs=self.model_config["n_jobs"],
             verbose=1,
             return_train_score=True,
             refit=True
@@ -123,35 +121,26 @@ class DecisionTreeModel:
         for param, value in self.best_params.items():
             print(f"{param}: {value}")
 
-        print(f"\nBest Validation F1: {search.best_score_:.4f}")
+        print(f"\nBest Validation {self.model_config['scoring'].upper()}: {search.best_score_:.4f}")
 
         return search
 
     def compare_validation(self, X_train, y_train, baseline_scores):
         """Compare baseline and tuned validation performance."""
 
-        scoring = {
-            "accuracy": "accuracy",
-            "precision": "precision",
-            "recall": "recall",
-            "f1": "f1",
-            "roc_auc": "roc_auc",
-            "average_precision": "average_precision"
-        }
-
         tuned_scores = cross_validate(
             self.model,
             X_train,
             y_train,
             cv=self.create_validation_split(),
-            scoring=scoring,
-            n_jobs=-1,
+            scoring=self.scoring,
+            n_jobs=self.model_config["n_jobs"],
             return_train_score=True
         )
 
         print("\n--- Baseline vs Tuned Decision Tree ---")
 
-        for metric in scoring:
+        for metric in self.scoring:
             baseline = baseline_scores[f"test_{metric}"].mean()
             tuned = tuned_scores[f"test_{metric}"].mean()
             improvement = tuned - baseline
@@ -170,46 +159,38 @@ class DecisionTreeModel:
         y_pred = self.model.predict(X_test)
         y_prob = self.model.predict_proba(X_test)[:, 1]
 
-        evaluator = ModelEvaluator("Decision Tree")
-
-        self.results = evaluator.run(
+        self.results = self.evaluator.run(
             y_test,
             y_pred,
             y_prob
         )
 
-        return self.results
+        return y_pred, y_prob
 
-    def save_outputs(self, X_test, y_test, baseline_scores, tuned_scores):
+    def save_outputs(self, y_test, y_pred, y_prob, baseline_scores, tuned_scores):
         """Save the trained model and evaluation outputs."""
 
-        output_dir = Path("outputs/decision_tree")
-        model_dir = Path("saved_model")
+        output_dir = Path(self.model_config["output_dir"])
+        model_dir = Path(self.model_config["model_dir"])
 
         output_dir.mkdir(parents=True, exist_ok=True)
         model_dir.mkdir(parents=True, exist_ok=True)
 
-        y_pred = self.model.predict(X_test)
-        y_prob = self.model.predict_proba(X_test)[:, 1]
-
-        evaluator = ModelEvaluator("Decision Tree")
-        evaluator.evaluate(y_test, y_pred, y_prob)
-
         # Save final test metrics
-        evaluator.save_results(
+        self.evaluator.save_results(
             output_dir / "test_metrics.csv"
         )
 
         # Save evaluation visualisations
         figures = {
-            "confusion_matrix": evaluator.plot_confusion_matrix(
+            "confusion_matrix": self.evaluator.plot_confusion_matrix(
                 y_test, y_pred
             ),
-            "roc_curve": evaluator.plot_roc_curve(
+            "roc_curve": self.evaluator.plot_roc_curve(
                 y_test, y_prob
             ),
             "precision_recall_curve":
-                evaluator.plot_precision_recall_curve(
+                self.evaluator.plot_precision_recall_curve(
                     y_test, y_prob
                 )
         }
@@ -231,10 +212,7 @@ class DecisionTreeModel:
         # Save baseline and tuned validation metrics
         comparison = []
 
-        for metric in [
-            "accuracy", "precision", "recall",
-            "f1", "roc_auc", "average_precision"
-        ]:
+        for metric in self.scoring:
             comparison.append({
                 "metric": metric,
                 "baseline_training":
@@ -255,10 +233,11 @@ class DecisionTreeModel:
         # Save the fitted preprocessing and model pipeline
         joblib.dump(
             self.model,
-            model_dir / "decision_tree.joblib"
+            model_dir / self.model_config["model_filename"]
         )
 
         print("\nDecision Tree outputs saved successfully.")
+
 
 if __name__ == "__main__":
     decision_tree = DecisionTreeModel()
@@ -272,7 +251,7 @@ if __name__ == "__main__":
         y_train
     )
 
-    tuning_results = decision_tree.tune_model(
+    decision_tree.tune_model(
         X_train,
         y_train
     )
@@ -283,16 +262,15 @@ if __name__ == "__main__":
         baseline_scores
     )
 
-    test_results = decision_tree.evaluate_test(
+    y_pred, y_prob = decision_tree.evaluate_test(
         X_test,
         y_test
     )
 
     decision_tree.save_outputs(
-        X_test,
         y_test,
+        y_pred,
+        y_prob,
         baseline_scores,
         tuned_scores
     )
-
-    
