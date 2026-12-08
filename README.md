@@ -488,7 +488,7 @@ Missing values are intentionally retained at this stage because imputation must 
 - The cause of the systematic negative vibration readings has not been independently confirmed.
 - The sign correction assumes that the affected readings have valid magnitudes but incorrect signs.
 - Median imputation cannot recover the original missing sensor measurements.
-- The effect of vibration correction should be evaluated by comparing model performance with and without the correction.
+- The effect of vibration correction on model performance has not been independently evaluated.
 - The original dataset is retained to support reproducibility and alternative cleaning experiments.
 
 ## Feature Engineering

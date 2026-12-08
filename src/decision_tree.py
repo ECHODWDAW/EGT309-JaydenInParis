@@ -1,3 +1,4 @@
+"""Decision Tree pipeline for machine maintenance prediction."""
 from pathlib import Path
 import joblib
 import matplotlib.pyplot as plt
@@ -15,13 +16,20 @@ from src.evaluation import ModelEvaluator
 
 
 class DecisionTreeModel:
-    """Train, tune and evaluate a Decision Tree classifier."""
+    """Train, tune, evaluate and save a Decision Tree classifier."""
 
     def __init__(self, config_path="config/config.yaml"):
+        """Initialise model settings and shared pipeline components."""
+
+        # Load shared preprocessing and configuration
         self.processor = DataPreprocessor(config_path)
         self.config = self.processor.config
+
+        # Load reproducibility and model-specific settings
         self.random_state = self.config["split"]["random_state"]
         self.model_config = self.config["decision_tree"]
+
+        # Define evaluation metrics for imbalanced classification
         self.scoring = {
             "accuracy": "accuracy",
             "precision": "precision",
@@ -31,14 +39,16 @@ class DecisionTreeModel:
             "average_precision": "average_precision"
         }
 
+        # Initialise training and evaluation attributes
         self.model = None
         self.results = None
         self.best_params = None
         self.evaluator = ModelEvaluator("Decision Tree")
 
     def load_data(self):
-        """Load the shared dataset before fitting preprocessing."""
+        """Load chronological training and testing datasets."""
 
+        # Load data before fitting preprocessing to prevent data leakage
         X_train, X_test, y_train, y_test = (
             self.processor.prepare_raw_data()
         )
@@ -46,8 +56,9 @@ class DecisionTreeModel:
         return X_train, X_test, y_train, y_test
 
     def build_model(self):
-        """Build the baseline Decision Tree pipeline."""
+        """Build the baseline Decision Tree classification pipeline."""
 
+        # Fit preprocessing within each validation fold to prevent leakage
         self.model = Pipeline([
             ("preprocessor", self.processor.build_preprocessor()),
             ("model", DecisionTreeClassifier(
@@ -58,17 +69,19 @@ class DecisionTreeModel:
         return self.model
 
     def create_validation_split(self):
-        """Create chronological cross-validation folds."""
+        """Create chronological time-ordered cross-validation folds."""
 
+        # Validate on later observations to preserve chronological order
         return TimeSeriesSplit(
             n_splits=self.model_config["cv_splits"]
         )
 
     def evaluate_baseline(self, X_train, y_train):
-        """Evaluate the baseline model using chronological validation."""
+        """Evaluate baseline model performance using chronological validation."""
 
         self.build_model()
 
+        # Evaluate the untuned model across chronological folds
         scores = cross_validate(
             self.model,
             X_train,
@@ -81,6 +94,7 @@ class DecisionTreeModel:
 
         print("\n--- Baseline Decision Tree Results ---")
 
+        # Compare average training and validation scores to identify overfitting
         for metric in self.scoring:
             train_mean = scores[f"train_{metric}"].mean()
             val_mean = scores[f"test_{metric}"].mean()
@@ -92,12 +106,14 @@ class DecisionTreeModel:
         return scores
 
     def tune_model(self, X_train, y_train):
-        """Tune Decision Tree hyperparameters."""
+        """Optimise and Tune Decision Tree hyperparameters using randomised search."""
 
         self.build_model()
 
+        # Load the configurable hyperparameter search space
         param_grid = self.model_config["param_grid"]
 
+        # Randomly sample hyperparameter combinations to reduce tuning time
         search = RandomizedSearchCV(
             estimator=self.model,
             param_distributions=param_grid,
@@ -111,8 +127,10 @@ class DecisionTreeModel:
             refit=True
         )
 
+        # Tune using training data only to keep the test set unseen
         search.fit(X_train, y_train)
 
+        # Store the best pipeline refitted on the full training dataset
         self.model = search.best_estimator_
         self.best_params = search.best_params_
 
@@ -126,8 +144,9 @@ class DecisionTreeModel:
         return search
 
     def compare_validation(self, X_train, y_train, baseline_scores):
-        """Compare baseline and tuned validation performance."""
+        """Compare baseline and tuned model performance."""
 
+        # Evaluate the tuned model using the same validation strategy
         tuned_scores = cross_validate(
             self.model,
             X_train,
@@ -140,6 +159,7 @@ class DecisionTreeModel:
 
         print("\n--- Baseline vs Tuned Decision Tree ---")
 
+        # Measure performance changes after hyperparameter tuning
         for metric in self.scoring:
             baseline = baseline_scores[f"test_{metric}"].mean()
             tuned = tuned_scores[f"test_{metric}"].mean()
@@ -154,11 +174,13 @@ class DecisionTreeModel:
         return tuned_scores
 
     def evaluate_test(self, X_test, y_test):
-        """Evaluate the tuned model on unseen testing data."""
+        """Evaluate the tuned model on unseen test data."""
 
+        # Generate class predictions and positive-class probabilities
         y_pred = self.model.predict(X_test)
         y_prob = self.model.predict_proba(X_test)[:, 1]
 
+        # Calculate final test metrics using the shared evaluator
         self.results = self.evaluator.run(
             y_test,
             y_pred,
@@ -168,11 +190,13 @@ class DecisionTreeModel:
         return y_pred, y_prob
 
     def save_outputs(self, y_test, y_pred, y_prob, baseline_scores, tuned_scores):
-        """Save the trained model and evaluation outputs."""
+        """Save the fitted pipeline for the trained model, evaluation metrics and visualisations."""
 
+        # Retrieve configured output and model directories
         output_dir = Path(self.model_config["output_dir"])
         model_dir = Path(self.model_config["model_dir"])
 
+        # Create directories if they do not already exist
         output_dir.mkdir(parents=True, exist_ok=True)
         model_dir.mkdir(parents=True, exist_ok=True)
 
@@ -195,6 +219,7 @@ class DecisionTreeModel:
                 )
         }
 
+        # Save high-resolution figures and release plotting resources
         for name, fig in figures.items():
             fig.savefig(
                 output_dir / f"{name}.png",
@@ -209,7 +234,7 @@ class DecisionTreeModel:
             index=False
         )
 
-        # Save baseline and tuned validation metrics
+        # Compile mean training and validation scores for comparison
         comparison = []
 
         for metric in self.scoring:
@@ -230,7 +255,7 @@ class DecisionTreeModel:
             index=False
         )
 
-        # Save the fitted preprocessing and model pipeline
+      # Save the complete fitted pipeline for reuse without retraining
         joblib.dump(
             self.model,
             model_dir / self.model_config["model_filename"]
@@ -238,35 +263,41 @@ class DecisionTreeModel:
 
         print("\nDecision Tree outputs saved successfully.")
 
-
+# Execute the complete workflow only when run as the main module
 if __name__ == "__main__":
     decision_tree = DecisionTreeModel()
 
+    # Load chronological training and testing datasets
     X_train, X_test, y_train, y_test = (
         decision_tree.load_data()
     )
 
+    # Establish baseline performance before tuning
     baseline_scores = decision_tree.evaluate_baseline(
         X_train,
         y_train
     )
 
+    # Optimise model hyperparameters
     decision_tree.tune_model(
         X_train,
         y_train
     )
-
+    
+    # Compare performance before and after tuning
     tuned_scores = decision_tree.compare_validation(
         X_train,
         y_train,
         baseline_scores
     )
 
+    # Evaluate the final model on unseen data
     y_pred, y_prob = decision_tree.evaluate_test(
         X_test,
         y_test
     )
 
+    # Export the trained pipeline and evaluation results
     decision_tree.save_outputs(
         y_test,
         y_pred,

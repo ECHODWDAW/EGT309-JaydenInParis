@@ -1,39 +1,45 @@
-
+"""Compare trained models through evaluation metrics and visualisations."""
 from pathlib import Path
-
 import pandas as pd
 import matplotlib.pyplot as plt
 import numpy as np
-
 import joblib
-
 from src.preprocessing import DataPreprocessor
 from sklearn.metrics import RocCurveDisplay, PrecisionRecallDisplay
 
 
 class ModelComparison:
-
+    """Compare model performance, tuning results and storage requirements."""
+    
     def __init__(self, output_path=None, config_path="config/config.yaml"):
+        """Initialise comparison settings and output directories."""
+        
+        # Load shared preprocessing and comparison configuration
         self.processor = DataPreprocessor(config_path)
         self.config = self.processor.config
         self.comparison_config = self.config["model_comparison"]
 
+        # Use a custom output path if provided, otherwise use the configuration
         self.output_path = Path(
             output_path if output_path is not None
             else self.comparison_config["output_dir"]
         )
 
+        # Retrieve saved model and processed dataset paths
         self.model_dir = Path(self.comparison_config["model_dir"])
         self.processed_test_path = Path(
             self.comparison_config["processed_test_path"]
         )
 
+        # Create a dedicated directory for comparison outputs
         self.comparison_dir = self.output_path / "model_comparison"
         self.comparison_dir.mkdir(parents=True, exist_ok=True)
 
+        # Initialise results and load model-specific settings
         self.results = None
         self.models = self.comparison_config["models"]
 
+        # Define shared metrics and display labels
         self.metrics = {
             "accuracy": "Accuracy",
             "precision": "Precision",
@@ -44,6 +50,9 @@ class ModelComparison:
         }
 
     def save_figure(self, fig, filename):
+        """Save figures using consistent formatting and resolution."""
+
+        # Adjust spacing to prevent overlapping chart elements
         fig.tight_layout()
 
         fig.savefig(
@@ -52,6 +61,7 @@ class ModelComparison:
             bbox_inches="tight"
         )
 
+        # Release plotting resources after saving
         plt.close(fig)
 
     def load_results(self):
@@ -59,15 +69,18 @@ class ModelComparison:
 
         results = []
 
+        # Collect saved test metrics from each model directory
         for file in sorted(self.output_path.glob("*/test_metrics.csv")):
             df = pd.read_csv(file)
             results.append(df)
 
             print(f"Loaded results: {file.parent.name}")
 
+        # Prevent comparison when no evaluation results are available
         if not results:
             raise FileNotFoundError("No model evaluation results found.")
 
+        # Combine individual model results into a single DataFrame
         self.results = pd.concat(results, ignore_index=True)
 
         print("\n--- Combined Model Results ---")
@@ -78,6 +91,7 @@ class ModelComparison:
     def save_results(self):
         """Save the combined model evaluation metrics."""
 
+        # Load results if they have not already been loaded
         if self.results is None:
             self.load_results()
 
@@ -93,14 +107,17 @@ class ModelComparison:
         if self.results is None:
             self.load_results()
 
+        # Retrieve metric column names and display labels
         metrics = list(self.metrics.keys())
         labels = list(self.metrics.values())
 
+        # Adjust bar width based on the number of models
         x = np.arange(len(metrics))
         width = 0.8 / len(self.results)
 
         fig, ax = plt.subplots(figsize=(14, 7))
 
+        # Position each model's bars side by side for comparison
         for i, (_, row) in enumerate(self.results.iterrows()):
             offset = (i - (len(self.results) - 1) / 2) * width
 
@@ -113,6 +130,7 @@ class ModelComparison:
 
             ax.bar_label(bars, fmt="%.4f", fontsize=8, rotation=90)
 
+        # Configure chart labels, legend and formatting
         ax.set_title("Machine Learning Model Performance Comparison")
         ax.set_ylabel("Score")
         ax.set_xticks(x)
@@ -130,16 +148,19 @@ class ModelComparison:
 
         results = []
 
+        # Retrieve saved validation results from each model directory
         for file in sorted(
             self.output_path.glob("*/validation_comparison.csv")
         ):
             df = pd.read_csv(file)
 
+            # Use F1-score to compare performance on imbalanced data
             f1 = df[df["metric"] == "f1"]
 
             if f1.empty:
                 continue
 
+            # Extract baseline and tuned validation F1-scores
             results.append({
                 "model": file.parent.name.replace("_", " ").title(),
                 "baseline": f1["baseline_validation"].iloc[0],
@@ -156,6 +177,7 @@ class ModelComparison:
 
         fig, ax = plt.subplots(figsize=(12, 6))
 
+        # Display baseline and tuned scores side by side
         baseline = ax.bar(
             x - width / 2,
             comparison["baseline"],
@@ -173,6 +195,7 @@ class ModelComparison:
         ax.bar_label(baseline, fmt="%.4f")
         ax.bar_label(tuned, fmt="%.4f")
 
+        # Configure chart labels and formatting
         ax.set_title("Baseline vs Tuned Validation F1-score")
         ax.set_ylabel("F1-score")
         ax.set_xticks(x)
@@ -183,6 +206,7 @@ class ModelComparison:
 
         self.save_figure(fig, "tuning_comparison.png")
 
+        # Export numerical results for further analysis
         comparison.to_csv(
             self.comparison_dir / "tuning_comparison.csv",
             index=False
@@ -191,18 +215,22 @@ class ModelComparison:
         print("Tuning comparison saved successfully.")
 
     def load_predictions(self):
-        """Generate probabilities using existing trained models."""
+        """Generate test probabilities from saved models without retraining."""
 
+        # Retrieve test data before fitted preprocessing
         _, X_test, _, y_test = self.processor.prepare_raw_data()
 
+        # Load the separately preprocessed test dataset
         processed_test = pd.read_csv(self.processed_test_path)
 
+        # Verify that both datasets have matching target label sequences
         if not np.array_equal(
             y_test.to_numpy(),
             processed_test["maintenance_required"].to_numpy()
         ):
             raise ValueError("Test target labels do not match.")
 
+        # Support models with internal and external preprocessing
         datasets = {
             "raw": X_test,
             "processed": processed_test
@@ -212,17 +240,22 @@ class ModelComparison:
 
         for name, settings in self.models.items():
 
+            # Load the existing trained model from disk
             model = joblib.load(
                 self.model_dir / settings["filename"]
             )
 
+            # Select the input format required by the model
             data = datasets[settings["data_type"]]
 
+            # Match the feature names and order used during training
             features = list(model.feature_names_in_)
             X = data[features]
 
+            # Identify the positive maintenance class
             positive_index = list(model.classes_).index(1)
 
+            # Extract maintenance probabilities for ROC and PR comparisons
             predictions[name] = model.predict_proba(X)[:, positive_index]
 
             print(f"Predictions generated: {name}")
@@ -234,6 +267,7 @@ class ModelComparison:
 
         fig, ax = plt.subplots(figsize=(9, 7))
 
+        # Plot ROC curves using each model's predicted probabilities
         for name, y_prob in predictions.items():
             display = RocCurveDisplay.from_predictions(
                 y_test,
@@ -242,10 +276,12 @@ class ModelComparison:
                 ax=ax
             )
 
+            # Display the ROC-AUC score for each model
             display.line_.set_label(
                 f"{name} (AUC = {display.roc_auc:.4f})"
             )
 
+        # Add a random classifier reference line
         ax.plot(
             [0, 1],
             [0, 1],
@@ -269,6 +305,7 @@ class ModelComparison:
 
         fig, ax = plt.subplots(figsize=(9, 7))
 
+        # Compare precision and recall across classification thresholds
         for name, y_prob in predictions.items():
             display = PrecisionRecallDisplay.from_predictions(
                 y_test,
@@ -277,10 +314,12 @@ class ModelComparison:
                 ax=ax
             )
 
+            # Display the average precision score for each model
             display.line_.set_label(
                 f"{name} (AP = {display.average_precision:.4f})"
             )
 
+        # Use the positive class proportion as the baseline precision
         ax.axhline(
             y=y_test.mean(),
             linestyle="--",
@@ -303,10 +342,12 @@ class ModelComparison:
 
         results = []
 
+        # Retrieve the file size of each saved model
         for name, settings in self.models.items():
             path = self.model_dir / settings["filename"]
             size_bytes = path.stat().st_size
 
+            # Convert file sizes into standard binary storage units
             results.append({
                 "model": name,
                 "size_bytes": size_bytes,
@@ -314,6 +355,7 @@ class ModelComparison:
                 "size_mib": size_bytes / (1024 ** 2)
             })
 
+        # Arrange models from smallest to largest
         comparison = pd.DataFrame(results)
         comparison = comparison.sort_values("size_kib")
 
@@ -326,10 +368,13 @@ class ModelComparison:
 
         ax.bar_label(bars, fmt="%.2f", padding=5)
 
+        # Use a logarithmic scale to display large differences in model size
         ax.set_yscale("log")
         ax.set_title("Saved Model Size Comparison")
         ax.set_ylabel("Model Size (KiB, Log Scale)")
         ax.tick_params(axis="x", rotation=15)
+
+        # Adjust axis limits dynamically based on model sizes
         ax.set_ylim(
             comparison["size_kib"].min() / 2,
             comparison["size_kib"].max() * 3
@@ -338,6 +383,7 @@ class ModelComparison:
 
         self.save_figure(fig, "model_size_comparison.png")
 
+        # Export model sizes for subsequent performance comparisons
         comparison.to_csv(
             self.comparison_dir / "model_size_comparison.csv",
             index=False
@@ -351,8 +397,10 @@ class ModelComparison:
         if self.results is None:
             self.load_results()
 
+        # Copy results to preserve the original numerical values
         summary = self.results.copy()
 
+        # Rename metric columns for readability
         summary = summary.rename(columns={
             "model": "Model",
             "accuracy": "Accuracy",
@@ -363,11 +411,13 @@ class ModelComparison:
             "average_precision": "AP"
         })
 
+        # Display selected metrics as percentages
         for column in ["Accuracy", "Precision", "Recall"]:
             summary[column] = summary[column].map(
                 lambda x: f"{x:.2%}"
             )
 
+        # Display remaining metrics to four decimal places
         for column in ["F1-Score", "ROC-AUC", "AP"]:
             summary[column] = summary[column].map(
                 lambda x: f"{x:.4f}"
@@ -393,8 +443,10 @@ class ModelComparison:
 
         for metric, label in self.metrics.items():
 
+            # Identify the highest score for the current metric
             best_score = self.results[metric].max()
 
+            # Include all models sharing the highest score
             best_models = self.results.loc[
                 self.results[metric] == best_score,
                 "model"
@@ -409,13 +461,16 @@ class ModelComparison:
     def plot_confusion_matrix_comparison(self):
         """Combine existing confusion matrices into one figure."""
 
+        # Create a 2x2 layout for the four trained models
         fig, axes = plt.subplots(2, 2, figsize=(14, 12))
 
+        # Retrieve saved confusion matrices from model output directories
         for ax, settings in zip(axes.flat, self.models.values()):
             image_path = (
                 self.output_path / settings["folder"] / "confusion_matrix.png"
             )
 
+            # Reuse existing visualisations without regenerating predictions
             image = plt.imread(image_path)
 
             ax.imshow(image)
@@ -436,14 +491,17 @@ class ModelComparison:
         if self.results is None:
             self.load_results()
 
+        # Retrieve previously calculated model sizes
         sizes = pd.read_csv(
             self.comparison_dir / "model_size_comparison.csv"
         )
 
+        # Combine performance metrics and storage sizes by model name
         comparison = self.results.merge(sizes, on="model")
 
         fig, ax = plt.subplots(figsize=(12, 6))
 
+        # Plot each model's F1-score against its storage size
         for _, row in comparison.iterrows():
 
             ax.scatter(
@@ -453,6 +511,7 @@ class ModelComparison:
                 label=row["model"]
             )
 
+            # Label each point with its model name
             ax.annotate(
                 row["model"],
                 (row["size_kib"], row["f1_score"]),
@@ -462,15 +521,19 @@ class ModelComparison:
                 fontsize=9
             )
 
+        # Use logarithmic scaling for differences in storage size
         ax.set_xscale("log")
         ax.set_title("Model Performance vs Model Size")
         ax.set_xlabel("Model Size (KiB, Log Scale)")
         ax.set_ylabel("F1-Score")
+
+        # Highlight small performance differences within valid F1-score bounds
         ax.set_ylim(
             max(0, comparison["f1_score"].min() - 0.005),
             min(1, comparison["f1_score"].max() + 0.005)
         )
 
+        # Adjust horizontal limits based on model sizes
         ax.set_xlim(
             comparison["size_kib"].min() / 2,
             comparison["size_kib"].max() * 3
@@ -487,12 +550,14 @@ class ModelComparison:
         if self.results is None:
             self.load_results()
 
+        # Load model sizes and combine them with evaluation metrics
         sizes = pd.read_csv(
             self.comparison_dir / "model_size_comparison.csv"
         )
 
         comparison = self.results.merge(sizes, on="model")
 
+        # Initialise the Markdown report and performance table
         lines = [
             "# Model Comparison Summary",
             "",
@@ -502,6 +567,7 @@ class ModelComparison:
             "|---|---:|---:|---:|---:|---:|---:|---:|"
         ]
 
+        # Format each model's results as a Markdown table row
         for _, row in comparison.iterrows():
             lines.append(
                 f"| {row['model']} "
@@ -520,6 +586,7 @@ class ModelComparison:
             ""
         ])
 
+        # Map report headings to generated visualisation files
         graphs = {
             "Performance Comparison": "metrics_comparison.png",
             "Hyperparameter Tuning": "tuning_comparison.png",
@@ -530,6 +597,7 @@ class ModelComparison:
             "Performance vs Model Size": "performance_size_comparison.png"
         }
 
+        # Embed visualisations using relative file paths
         for title, filename in graphs.items():
             lines.extend([
                 f"### {title}",
@@ -542,6 +610,7 @@ class ModelComparison:
             self.comparison_dir / "model_comparison_summary.md"
         )
 
+        # Export the complete report as a Markdown file
         report_path.write_text(
             "\n".join(lines),
             encoding="utf-8"
@@ -549,23 +618,31 @@ class ModelComparison:
 
         print("Markdown summary report saved successfully.")
 
-
+# Execute the comparison workflow only when run as the main module
 if __name__ == "__main__":
     comparison = ModelComparison()
-
+    
+    # Load evaluation results and generate performance comparisons
     comparison.load_results()
     comparison.save_results()
     comparison.plot_metrics_comparison()
     comparison.plot_tuning_comparison()
 
+    # Generate test probabilities without retraining models
     y_test, predictions = comparison.load_predictions()
 
+    # Generate threshold-based evaluation curves
     comparison.plot_roc_comparison(y_test, predictions)
     comparison.plot_pr_comparison(y_test, predictions)
+
+    # Compare model storage requirements and performance
     comparison.plot_model_size_comparison()
     comparison.plot_performance_size_comparison()
+
+    # Combine existing confusion matrices
     comparison.plot_confusion_matrix_comparison()
 
+    # Display and export the final comparison summary
     comparison.print_summary()
     comparison.print_best_models()
     comparison.generate_summary_report()
