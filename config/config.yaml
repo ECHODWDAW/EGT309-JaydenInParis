@@ -34,3 +34,70 @@ features:
     - predicted_remaining_life
     - failure_type
     - downtime_risk
+
+# Decision Tree configuration
+decision_tree:
+  cv_splits: 5
+  n_iter: 50
+  scoring: "f1"
+  n_jobs: -1
+
+  param_grid:
+    model__max_depth: [3, 5, 10, 15, 20]
+    model__min_samples_split: [2, 10, 20]
+    model__min_samples_leaf: [1, 5, 10, 20]
+    model__class_weight: [null, "balanced"]
+    model__criterion: ["gini", "entropy"]
+
+  output_dir: "outputs/decision_tree"
+  model_dir: "saved_model"
+  model_filename: "decision_tree.joblib"
+
+# Random Forest configuration
+random_forest:
+  cv_splits: 5
+  n_iter: 20
+  scoring: "f1"
+  cv_n_jobs: -4
+  search_n_jobs: 4
+  model_n_jobs: 1
+  baseline_n_estimators: 100
+
+  param_grid:
+    model__n_estimators: [100, 200]
+    model__max_depth: [5, 10, 20, null]
+    model__min_samples_split: [2, 10, 20]
+    model__min_samples_leaf: [1, 5, 10, 20]
+    model__max_features: ["sqrt", 0.5]
+    model__class_weight: [null, "balanced"]
+    model__criterion: ["gini", "entropy"]
+
+  output_dir: "outputs/random_forest"
+  model_dir: "saved_model"
+  model_filename: "random_forest.joblib"
+
+model_comparison:
+  output_dir: "outputs"
+  model_dir: "saved_model"
+  processed_test_path: "data/processed_test.csv"
+
+  models:
+    "Decision Tree":
+      filename: "decision_tree.joblib"
+      folder: "decision_tree"
+      data_type: "raw"
+
+    "Random Forest":
+      filename: "random_forest.joblib"
+      folder: "random_forest"
+      data_type: "raw"
+
+    "Histogram Gradient Boosting":
+      filename: "hist_gradient_boosting.joblib"
+      folder: "hist_gradient_boosting"
+      data_type: "processed"
+
+    "Neural Network":
+      filename: "mlp.joblib"
+      folder: "neural_network"
+      data_type: "processed"

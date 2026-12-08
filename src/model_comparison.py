@@ -1,3 +1,4 @@
+
 from pathlib import Path
 
 import pandas as pd
@@ -9,15 +10,49 @@ import joblib
 from src.preprocessing import DataPreprocessor
 from sklearn.metrics import RocCurveDisplay, PrecisionRecallDisplay
 
+
 class ModelComparison:
 
-    def __init__(self, output_path="outputs"):
-        self.output_path = Path(output_path)
-        self.comparison_dir = self.output_path / "model_comparison"
+    def __init__(self, output_path=None, config_path="config/config.yaml"):
+        self.processor = DataPreprocessor(config_path)
+        self.config = self.processor.config
+        self.comparison_config = self.config["model_comparison"]
 
+        self.output_path = Path(
+            output_path if output_path is not None
+            else self.comparison_config["output_dir"]
+        )
+
+        self.model_dir = Path(self.comparison_config["model_dir"])
+        self.processed_test_path = Path(
+            self.comparison_config["processed_test_path"]
+        )
+
+        self.comparison_dir = self.output_path / "model_comparison"
         self.comparison_dir.mkdir(parents=True, exist_ok=True)
 
         self.results = None
+        self.models = self.comparison_config["models"]
+
+        self.metrics = {
+            "accuracy": "Accuracy",
+            "precision": "Precision",
+            "recall": "Recall",
+            "f1_score": "F1-Score",
+            "roc_auc": "ROC-AUC",
+            "average_precision": "Average Precision"
+        }
+
+    def save_figure(self, fig, filename):
+        fig.tight_layout()
+
+        fig.savefig(
+            self.comparison_dir / filename,
+            dpi=300,
+            bbox_inches="tight"
+        )
+
+        plt.close(fig)
 
     def load_results(self):
         """Load and combine evaluation metrics from all models."""
@@ -58,23 +93,8 @@ class ModelComparison:
         if self.results is None:
             self.load_results()
 
-        metrics = [
-            "accuracy",
-            "precision",
-            "recall",
-            "f1_score",
-            "roc_auc",
-            "average_precision"
-        ]
-
-        labels = [
-            "Accuracy",
-            "Precision",
-            "Recall",
-            "F1-score",
-            "ROC-AUC",
-            "Average Precision"
-        ]
+        metrics = list(self.metrics.keys())
+        labels = list(self.metrics.values())
 
         x = np.arange(len(metrics))
         width = 0.8 / len(self.results)
@@ -101,15 +121,7 @@ class ModelComparison:
         ax.legend(loc="lower center", bbox_to_anchor=(0.5, -0.18), ncol=2)
         ax.grid(axis="y", linestyle="--", alpha=0.3)
 
-        fig.tight_layout()
-
-        fig.savefig(
-            self.comparison_dir / "metrics_comparison.png",
-            dpi=300,
-            bbox_inches="tight"
-        )
-
-        plt.close(fig)
+        self.save_figure(fig, "metrics_comparison.png")
 
         print("Model comparison chart saved successfully.")
 
@@ -169,15 +181,7 @@ class ModelComparison:
         ax.legend()
         ax.grid(axis="y", linestyle="--", alpha=0.3)
 
-        fig.tight_layout()
-
-        fig.savefig(
-            self.comparison_dir / "tuning_comparison.png",
-            dpi=300,
-            bbox_inches="tight"
-        )
-
-        plt.close(fig)
+        self.save_figure(fig, "tuning_comparison.png")
 
         comparison.to_csv(
             self.comparison_dir / "tuning_comparison.csv",
@@ -189,11 +193,9 @@ class ModelComparison:
     def load_predictions(self):
         """Generate probabilities using existing trained models."""
 
-        processor = DataPreprocessor("config/config.yaml")
+        _, X_test, _, y_test = self.processor.prepare_raw_data()
 
-        _, X_test, _, y_test = processor.prepare_raw_data()
-
-        processed_test = pd.read_csv("data/processed_test.csv")
+        processed_test = pd.read_csv(self.processed_test_path)
 
         if not np.array_equal(
             y_test.to_numpy(),
@@ -201,20 +203,20 @@ class ModelComparison:
         ):
             raise ValueError("Test target labels do not match.")
 
-        models = {
-            "Decision Tree": ("decision_tree.joblib", X_test),
-            "Random Forest": ("random_forest.joblib", X_test),
-            "Histogram Gradient Boosting": (
-                "hist_gradient_boosting.joblib", processed_test
-            ),
-            "Neural Network": ("mlp.joblib", processed_test)
+        datasets = {
+            "raw": X_test,
+            "processed": processed_test
         }
 
         predictions = {}
 
-        for name, (filename, data) in models.items():
+        for name, settings in self.models.items():
 
-            model = joblib.load(Path("saved_model") / filename)
+            model = joblib.load(
+                self.model_dir / settings["filename"]
+            )
+
+            data = datasets[settings["data_type"]]
 
             features = list(model.feature_names_in_)
             X = data[features]
@@ -258,15 +260,7 @@ class ModelComparison:
         ax.legend(loc="lower right")
         ax.grid(alpha=0.3)
 
-        fig.tight_layout()
-
-        fig.savefig(
-            self.comparison_dir / "roc_comparison.png",
-            dpi=300,
-            bbox_inches="tight"
-        )
-
-        plt.close(fig)
+        self.save_figure(fig, "roc_comparison.png")
 
         print("ROC comparison saved successfully.")
 
@@ -300,32 +294,17 @@ class ModelComparison:
         ax.legend(loc="lower left")
         ax.grid(alpha=0.3)
 
-        fig.tight_layout()
-
-        fig.savefig(
-            self.comparison_dir / "pr_comparison.png",
-            dpi=300,
-            bbox_inches="tight"
-        )
-
-        plt.close(fig)
+        self.save_figure(fig, "pr_comparison.png")
 
         print("Precision-Recall comparison saved successfully.")
 
     def plot_model_size_comparison(self):
         """Compare the storage sizes of saved model artifacts."""
 
-        models = {
-            "Decision Tree": "decision_tree.joblib",
-            "Random Forest": "random_forest.joblib",
-            "Histogram Gradient Boosting": "hist_gradient_boosting.joblib",
-            "Neural Network": "mlp.joblib"
-        }
-
         results = []
 
-        for name, filename in models.items():
-            path = Path("saved_model") / filename
+        for name, settings in self.models.items():
+            path = self.model_dir / settings["filename"]
             size_bytes = path.stat().st_size
 
             results.append({
@@ -351,18 +330,13 @@ class ModelComparison:
         ax.set_title("Saved Model Size Comparison")
         ax.set_ylabel("Model Size (KiB, Log Scale)")
         ax.tick_params(axis="x", rotation=15)
-        ax.set_ylim(1, 200000)
+        ax.set_ylim(
+            comparison["size_kib"].min() / 2,
+            comparison["size_kib"].max() * 3
+        )
         ax.grid(axis="y", linestyle="--", alpha=0.3)
 
-        fig.tight_layout()
-
-        fig.savefig(
-            self.comparison_dir / "model_size_comparison.png",
-            dpi=300,
-            bbox_inches="tight"
-        )
-
-        plt.close(fig)
+        self.save_figure(fig, "model_size_comparison.png")
 
         comparison.to_csv(
             self.comparison_dir / "model_size_comparison.csv",
@@ -406,26 +380,18 @@ class ModelComparison:
         print(summary.to_string(index=False))
 
         print("=" * 100)
+
     def print_best_models(self):
         """Identify the best-performing models for each metric."""
 
         if self.results is None:
             self.load_results()
 
-        metrics = {
-            "accuracy": "Accuracy",
-            "precision": "Precision",
-            "recall": "Recall",
-            "f1_score": "F1-Score",
-            "roc_auc": "ROC-AUC",
-            "average_precision": "Average Precision"
-        }
-
         print("\n" + "=" * 100)
         print("BEST MODEL BY METRIC".center(100))
         print("=" * 100)
 
-        for metric, label in metrics.items():
+        for metric, label in self.metrics.items():
 
             best_score = self.results[metric].max()
 
@@ -443,19 +409,11 @@ class ModelComparison:
     def plot_confusion_matrix_comparison(self):
         """Combine existing confusion matrices into one figure."""
 
-        models = {
-            "Decision Tree": "decision_tree",
-            "Random Forest": "random_forest",
-            "Histogram Gradient Boosting": "hist_gradient_boosting",
-            "Neural Network": "neural_network"
-        }
-
         fig, axes = plt.subplots(2, 2, figsize=(14, 12))
 
-        for ax, (name, folder) in zip(axes.flat, models.items()):
-
+        for ax, settings in zip(axes.flat, self.models.values()):
             image_path = (
-                self.output_path / folder / "confusion_matrix.png"
+                self.output_path / settings["folder"] / "confusion_matrix.png"
             )
 
             image = plt.imread(image_path)
@@ -468,15 +426,7 @@ class ModelComparison:
             fontsize=18
         )
 
-        fig.tight_layout()
-
-        fig.savefig(
-            self.comparison_dir / "confusion_matrix_comparison.png",
-            dpi=300,
-            bbox_inches="tight"
-        )
-
-        plt.close(fig)
+        self.save_figure(fig, "confusion_matrix_comparison.png")
 
         print("Confusion matrix comparison saved successfully.")
 
@@ -516,19 +466,18 @@ class ModelComparison:
         ax.set_title("Model Performance vs Model Size")
         ax.set_xlabel("Model Size (KiB, Log Scale)")
         ax.set_ylabel("F1-Score")
-        ax.set_ylim(0.570, 0.580)
-        ax.set_xlim(1, 200000)
-        ax.grid(linestyle="--", alpha=0.3)
-
-        fig.tight_layout()
-
-        fig.savefig(
-            self.comparison_dir / "performance_size_comparison.png",
-            dpi=300,
-            bbox_inches="tight"
+        ax.set_ylim(
+            max(0, comparison["f1_score"].min() - 0.005),
+            min(1, comparison["f1_score"].max() + 0.005)
         )
 
-        plt.close(fig)
+        ax.set_xlim(
+            comparison["size_kib"].min() / 2,
+            comparison["size_kib"].max() * 3
+        )
+        ax.grid(linestyle="--", alpha=0.3)
+
+        self.save_figure(fig, "performance_size_comparison.png")
 
         print("Performance vs model size comparison saved successfully.")
 
@@ -599,6 +548,7 @@ class ModelComparison:
         )
 
         print("Markdown summary report saved successfully.")
+
 
 if __name__ == "__main__":
     comparison = ModelComparison()
