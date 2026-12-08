@@ -1,0 +1,13 @@
+rank,feature,importance_mean,importance_std
+1,temperature,0.31419020871671444,0.0023387747151722145
+2,vibration,0.1528837367705802,0.003112918017515419
+3,temperature_missing,0.014474012373362688,0.0012631510752538328
+4,humidity,0.0,0.0
+5,pressure,0.0,0.0
+6,energy_consumption,0.0,0.0
+7,hour_sin,0.0,0.0
+8,machine_id,0.0,0.0
+9,hour_cos,0.0,0.0
+10,day_sin,0.0,0.0
+11,day_cos,0.0,0.0
+12,vibration_missing,0.0,0.0
