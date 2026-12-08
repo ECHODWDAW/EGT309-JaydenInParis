@@ -1,0 +1,13 @@
+FROM egt309-ml:latest
+
+WORKDIR /app
+
+COPY requirements-ai.txt .
+
+RUN pip install --no-cache-dir -r requirements-ai.txt
+
+ENV JUPYTER_DATA_DIR=/root/.local/share/jupyter
+
+COPY config/jupyter_ai_config.json /root/.local/share/jupyter/jupyter_ai/config.json
+
+EXPOSE 8888

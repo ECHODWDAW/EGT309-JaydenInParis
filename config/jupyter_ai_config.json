@@ -1,0 +1,13 @@
+{
+  "custom_models": [
+    {
+      "id": "custom-88ad3e58-937f-41e5-a332-71bf589c1943/model",
+      "name": "Qwen2.5-Coder 3B (Local)",
+      "description": "Local coding assistant powered by Ollama",
+      "model_id": "ollama_chat/qwen2.5-coder:3b",
+      "params": {
+        "api_base": "http://ollama:11434"
+      }
+    }
+  ]
+}

@@ -1,0 +1,2 @@
+jupyter-ai==3.2.0
+jupyter-ai-jupyternaut==0.1.0
