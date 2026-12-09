@@ -1,11 +1,11 @@
 """Compare trained models through evaluation metrics and visualisations."""
-from pathlib import Path
-import pandas as pd
-import matplotlib.pyplot as plt
-import numpy as np
-import joblib
-from src.preprocessing import DataPreprocessor
-from sklearn.metrics import RocCurveDisplay, PrecisionRecallDisplay
+from pathlib import Path # Manage file paths and create direct
+import pandas as pd # Organise eval results and hyperparam into DF and export as CSV 
+import matplotlib.pyplot as plt # Manage and close eval visualisations
+import numpy as np #Num operations
+import joblib # Load prev trained models
+from src.preprocessing import DataPreprocessor # Data prep, split and preprocess
+from sklearn.metrics import RocCurveDisplay, PrecisionRecallDisplay # Generate curves to compare TP vs FP and precision recall results
 
 
 class ModelComparison:
@@ -52,7 +52,7 @@ class ModelComparison:
     def save_figure(self, fig, filename):
         """Save figures using consistent formatting and resolution."""
 
-        # Adjust spacing to prevent overlapping chart elements
+        # Adjust spacing to prevent overlapping chart elements in saved graph
         fig.tight_layout()
 
         fig.savefig(
@@ -67,7 +67,7 @@ class ModelComparison:
     def load_results(self):
         """Load and combine evaluation metrics from all models."""
 
-        results = []
+        results = [] # Create an empty list to store individual model results 
 
         # Collect saved test metrics from each model directory
         for file in sorted(self.output_path.glob("*/test_metrics.csv")): # search for files & folders that match a specified pattern
@@ -81,7 +81,7 @@ class ModelComparison:
             raise FileNotFoundError("No model evaluation results found.")
 
         # Combine individual model results into a single DataFrame
-        self.results = pd.concat(results, ignore_index=True)
+        self.results = pd.concat(results, ignore_index=True) # combines all the model result DataFrames into one big DataFrame and stores in self.results
 
         print("\n--- Combined Model Results ---")
         print(self.results.to_string(index=False))
