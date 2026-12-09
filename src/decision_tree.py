@@ -1,19 +1,19 @@
 """Decision Tree pipeline for machine maintenance prediction."""
-from pathlib import Path
-import joblib
-import matplotlib.pyplot as plt
-import pandas as pd
+from pathlib import Path # Manage file paths and create direct
+import joblib # Save trained model pipeline for reuse without retraining
+import matplotlib.pyplot as plt # Manage and close eval visualisations
+import pandas as pd # Organise eval results and hyperparam into DF and export as CSV 
+
 from sklearn.tree import DecisionTreeClassifier
-from sklearn.pipeline import Pipeline
+from sklearn.pipeline import Pipeline # Combine preprocessing and training into single workflow
 from sklearn.model_selection import (
     TimeSeriesSplit,
     cross_validate,
     RandomizedSearchCV
 )
 
-from src.preprocessing import DataPreprocessor
-from src.evaluation import ModelEvaluator
-
+from src.preprocessing import DataPreprocessor # Data prep, split and preprocess
+from src.evaluation import ModelEvaluator #Eval metrics and visualisation
 
 class DecisionTreeModel:
     """Train, tune, evaluate and save a Decision Tree classifier."""
@@ -49,7 +49,7 @@ class DecisionTreeModel:
         """Load chronological training and testing datasets."""
 
         # Load data before fitting preprocessing to prevent data leakage
-        X_train, X_test, y_train, y_test = (
+        X_train, X_test, y_train, y_test = ( # input feats and actual labels
             self.processor.prepare_raw_data()
         )
 
@@ -79,7 +79,7 @@ class DecisionTreeModel:
     def evaluate_baseline(self, X_train, y_train):
         """Evaluate baseline model performance using chronological validation."""
 
-        self.build_model()
+        self.build_model() # Create, combine and store in self.model
 
         # Evaluate the untuned model across chronological folds
         scores = cross_validate(
@@ -117,12 +117,12 @@ class DecisionTreeModel:
         search = RandomizedSearchCV(
             estimator=self.model,
             param_distributions=param_grid,
-            n_iter=self.model_config["n_iter"],
-            scoring=self.model_config["scoring"],
+            n_iter=self.model_config["n_iter"], # How many hyperparam combi to try
+            scoring=self.model_config["scoring"], # Which metric determine best combi 
             cv=self.create_validation_split(),
             random_state=self.random_state,
-            n_jobs=self.model_config["n_jobs"],
-            verbose=1,
+            n_jobs=self.model_config["n_jobs"], #Control how many CPU worker perform search
+            verbose=1, #Display
             return_train_score=True,
             refit=True
         )

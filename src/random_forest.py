@@ -1,7 +1,7 @@
 """Random Forest pipeline for machine maintenance prediction."""
-from pathlib import Path
-import joblib
-import matplotlib.pyplot as plt
+from pathlib import Path # Manage file paths and create direct
+import joblib # Save trained model pipeline for reuse without retraining
+import matplotlib.pyplot as plt # Manage and close eval visualisations
 import pandas as pd
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.pipeline import Pipeline
@@ -11,8 +11,8 @@ from sklearn.model_selection import (
     RandomizedSearchCV
 )
 
-from src.preprocessing import DataPreprocessor
-from src.evaluation import ModelEvaluator
+from src.preprocessing import DataPreprocessor # Data prep, split and preprocess
+from src.evaluation import ModelEvaluator #Eval metrics and visualisation
 
 class RandomForestModel:
     """Train, tune, evaluate and save a Random Forest classifier."""
@@ -25,8 +25,8 @@ class RandomForestModel:
         self.config = self.processor.config
 
         # Load reproducibility and model-specific settings
-        self.random_state = self.config["split"]["random_state"]
-        self.model_config = self.config["random_forest"]
+        self.random_state = self.config["split"]["random_state"] # Retrieve random seed from split of config.yaml
+        self.model_config = self.config["random_forest"] # Retrieve random_forest from config.yaml 
 
         # Define evaluation metrics for imbalanced classification
         self.scoring = {

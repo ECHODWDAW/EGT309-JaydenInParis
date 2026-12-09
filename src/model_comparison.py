@@ -70,7 +70,7 @@ class ModelComparison:
         results = []
 
         # Collect saved test metrics from each model directory
-        for file in sorted(self.output_path.glob("*/test_metrics.csv")):
+        for file in sorted(self.output_path.glob("*/test_metrics.csv")): # search for files & folders that match a specified pattern
             df = pd.read_csv(file)
             results.append(df)
 
