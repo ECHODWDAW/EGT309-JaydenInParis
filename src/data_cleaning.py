@@ -18,8 +18,8 @@ class DataCleaner:
         # Load settings from the YAML configuration file
         with open(
             self.project_root / config_path,
-            "r",
-            encoding="utf-8"
+            "r", #read
+            encoding="utf-8" #specify text encoding
         ) as file:
             self.config = yaml.safe_load(file)
 
@@ -72,8 +72,6 @@ class DataCleaner:
             raise ValueError("Dataset has not been loaded.")
 
         # Retrieve all required column names from config.yaml
-        # This includes sensor columns, excluded columns,
-        # the target variable, timestamp and machine ID
         required_columns = (
             self.config["features"]["sensor_columns"]
             + self.config["features"]["exclude_columns"]
@@ -124,14 +122,12 @@ class DataCleaner:
 
         # Convert timestamps into datetime format
         # Invalid timestamps are converted into missing values
-        # Datetime format allows extraction of hours and minutes
         self.df[timestamp_col] = pd.to_datetime(
             self.df[timestamp_col],
-            errors="coerce"
+            errors="coerce" 
         )
 
-        # Convert machine IDs into strings because they represent
-        # categorical identifiers rather than numerical measurements
+        # Convert machine IDs into strings because they represent categorical identifiers rather than numerical measurements
         self.df[machine_col] = self.df[machine_col].astype(
             "string"
         )
@@ -147,7 +143,6 @@ class DataCleaner:
             )
 
             # Replace positive and negative infinity with NaN
-            # Infinite values are unsuitable for model training
             self.df[col] = self.df[col].replace(
                 [np.inf, -np.inf],
                 np.nan
@@ -178,7 +173,6 @@ class DataCleaner:
 
         # Remove rows with missing timestamps, machine IDs
         # or maintenance target values
-        # These records cannot be reliably identified or labelled
         self.df = self.df.dropna(
             subset=[timestamp_col, machine_col, target_col]
         )
@@ -231,8 +225,7 @@ class DataCleaner:
             self.config["data"]["timestamp"]
         ]
 
-        # Check whether the same machine has multiple records
-        # at the same timestamp
+        # Check whether the same machine has multiple records at the same timestamp
         duplicate_keys = self.df.duplicated(
             subset=key_columns,
             keep=False
@@ -244,8 +237,7 @@ class DataCleaner:
         )
 
         # Stop the pipeline if conflicting readings are detected
-        # Manual investigation is required instead of automatically
-        # deleting potentially valid information
+        # Manual investigation is required instead of automatically deleting potentially valid information
         if duplicate_keys > 0:
             raise ValueError(
                 "Conflicting machine-timestamp records detected. "
@@ -266,13 +258,12 @@ class DataCleaner:
         negative_mask = self.df["vibration"] < 0
 
         # Retrieve suspected error minutes from config.yaml
-        # These are minutes 00, 15, 30 and 45
+        # 00, 15, 30 and 45
         error_minutes = self.config["cleaning"][
             "vibration_error_minutes"
         ]
 
-        # Identify negative vibration readings occurring
-        # at the specified quarter-hour timestamps
+        # Identify negative vibration readings occurring at the specified quarter-hour timestamps
         suspected_mask = (
             negative_mask
             & self.df[timestamp_col].dt.minute.isin(
@@ -283,21 +274,16 @@ class DataCleaner:
         # Count suspected vibration sign errors
         suspected_count = int(suspected_mask.sum())
 
-        # EDA identified 6,667 negative readings following
-        # the quarter-hour pattern.
-        # This suggests a possible systematic sign-inversion error,
-        # but does not confirm the actual cause of the error.
+        #acts as a counter to track how many vibration readings have been corrected.
         corrected_count = 0
 
-        # Check whether vibration correction is enabled
-        # in the YAML configuration file
+        # Check whether vibration correction is enabled in the YAML configuration file
         correction_enabled = self.config["cleaning"].get(
             "correct_vibration",
             False
         )
 
-        # Check whether the suspected error pattern has been
-        # reviewed and accepted for correction based on EDA
+        # Check whether the suspected error pattern has been reviewed and accepted for correction based on EDA
         correction_verified = self.config["cleaning"].get(
             "vibration_sign_verified",
             False
@@ -307,8 +293,7 @@ class DataCleaner:
         if correction_enabled and correction_verified:
 
             # Convert suspected negative readings into positive values
-            # Absolute value preserves the original vibration magnitude
-            # Example: -50 becomes 50
+            # Absolute value
             self.df.loc[suspected_mask, "vibration"] = (
                 self.df.loc[suspected_mask, "vibration"].abs()
             )
@@ -316,16 +301,13 @@ class DataCleaner:
             # Record the number of corrected readings
             corrected_count = suspected_count
 
-        # Identify any negative vibration readings remaining
-        # after the suspected sign errors have been corrected
+        # Identify any negative vibration readings remaining after the suspected sign errors have been corrected
         remaining_negative = self.df["vibration"] < 0
 
         # Count the remaining invalid vibration readings
         invalid_count = int(remaining_negative.sum())
 
         # Convert remaining negative readings into missing values
-        # These readings do not have sufficient evidence for
-        # sign correction
         # Missing values will be handled during preprocessing
         self.df.loc[remaining_negative, "vibration"] = np.nan
 
@@ -363,12 +345,10 @@ class DataCleaner:
                 | (self.df["humidity"] > 100)
             ),
 
-            # Negative pressure is treated as invalid
-            # under the assumptions of this dataset
+            # Negative pressure is treated as invalid under the assumptions of this dataset
             "pressure": self.df["pressure"] < 0,
 
-            # Negative energy consumption is treated as invalid
-            # under the assumptions of this dataset
+            # Negative energy consumption is treated as invalid under the assumptions of this dataset
             "energy_consumption": (
                 self.df["energy_consumption"] < 0
             )
@@ -403,8 +383,7 @@ class DataCleaner:
         machine_col = self.config["data"]["machine_id"]
 
         # Sort records by timestamp, followed by machine ID
-        # This prepares the dataset for chronological splitting
-        # during the preprocessing stage
+        # chronological splitting during the preprocessing stage
         self.df = self.df.sort_values(
             by=[timestamp_col, machine_col]
         ).reset_index(drop=True)
@@ -433,9 +412,7 @@ class DataCleaner:
             print(f"{operation}: {count}")
 
         # Display missing values remaining after cleaning
-        # Missing values are intentionally retained at this stage
-        # Median imputation will be performed after dataset splitting
-        # to prevent data leakage
+        # Median imputation will be performed after dataset splitting to prevent data leakage
         print("\nRemaining missing values:")
         print(self.df.isnull().sum())
 
@@ -482,9 +459,6 @@ class DataCleaner:
 # MAIN PROGRAM
 # ==============================================================
 
-# Execute the cleaning pipeline only when this file is run directly
-# This prevents automatic execution when the class is imported
-# into preprocessing.py
 if __name__ == "__main__":
 
     # Create an instance of the DataCleaner class
